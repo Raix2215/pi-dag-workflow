@@ -384,7 +384,7 @@ test('help is local and read-only: no model calls, mode changes, new tasks or Go
 const plain = (text: string) => stripTerminalSequences(text);
 function host(mode: 'tui' | 'rpc' | 'print' | 'json' | undefined = 'rpc') {
   const calls: { title: string; options: string[]; signal?: AbortSignal }[] = [], notices: string[] = [], styles: { text: string; fg: string; bold: boolean }[] = [];
-  const custom: { render(width: number): string[]; handleInput?(data: string): void; invalidate(): void; focused?: boolean }[] = [], frames: string[][] = [], redraws: boolean[] = [], mounts: (unknown)[] = [];
+  const custom: { render(width: number): readonly string[]; handleInput?(data: string): void; invalidate(): void; focused?: boolean }[] = [], frames: (readonly string[])[] = [], redraws: boolean[] = [], mounts: (unknown)[] = [];
   let hidden = false, disposed = 0;
   const builtin = JSON.parse(readFileSync(new URL('../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/dark.json', import.meta.url), 'utf8'));
   const colors = Object.fromEntries(Object.keys(builtin.colors).map(token => [token, '#808080']));

@@ -5,7 +5,7 @@ import { appendFile, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SessionManager, TreeSelectorComponent, initTheme } from '@earendil-works/pi-coding-agent';
-import { stripTerminalSequences, visibleWidth } from '@earendil-works/pi-tui';
+import { Text, TuiAltScreen, stripTerminalSequences, visibleWidth, type Terminal } from '@earendil-works/pi-tui';
 import { readHistory, entryBody, displayTree, safeHistoryText } from '../src/team/io/session-history.ts';
 import { historyComponent, openMemberHistory } from '../src/team/commands/history.ts';
 
@@ -25,7 +25,7 @@ async function fixture(t: { after(fn: () => unknown): void }) {
   await appendFile(file, '{"type":"message","id":"partial-');
   return { root, file, first, a, b };
 }
-const frame = (screen: { render(width: number): string[] }, width = 100) => screen.render(width).map(stripTerminalSequences).join('\n');
+const frame = (screen: { render(width: number): readonly string[] }, width = 100) => screen.render(width).map(stripTerminalSequences).join('\n');
 
 test('ticket59a the reader shows every saved branch, leaf and full body without writing', async t => {
   const { file, b } = await fixture(t), before = await hashOf(file);
@@ -194,4 +194,93 @@ test('ticket66 resize preserves selected identity, body end and native width bou
   screen.handleInput('\r'); screen.render(36); screen.handleInput('\x1b[F');
   assert.match(frame(screen, 36), /BODY-LAST/);
   rows = 40; assert.match(frame(screen, 100), /BODY-LAST/);
+});
+
+test('Pi 1.10 fullscreen routes PageUp/PageDown/End to history tree and body instead of the transcript', async t => {
+  const { file } = await fixture(t);
+  const lines = [JSON.stringify({ type: 'session', version: 3, id: 's1', cwd: '/tmp' })];
+  for (let i = 0; i < 25; i++) {
+    const bodyLines = Array.from({ length: 40 }, (_, line) => `BODY-LINE-${String(line).padStart(2, '0')}`).join('\n');
+    const content = i === 24 ? `NODE-24\n${bodyLines}\nBODY-LAST` : `NODE-${i}`;
+    lines.push(JSON.stringify({ type: 'message', id: `n${i}`, parentId: i ? `n${i - 1}` : null, timestamp: new Date().toISOString(), message: { role: 'user', content } }));
+  }
+  await writeFile(file, lines.join('\n') + '\n');
+  initTheme('dark');
+  const snapshot = await readHistory(file);
+  let onInput: ((data: string) => void) | undefined, rows = 20;
+  const terminal: Terminal = {
+    start(input) { onInput = input; }, stop() {}, async drainInput() {}, write() {},
+    get columns() { return 100; }, get rows() { return rows; }, get kittyProtocolActive() { return false; },
+    moveBy() {}, hideCursor() {}, showCursor() {}, clearLine() {}, clearFromCursor() {}, clearScreen() {},
+    setTitle() {}, setProgress() {}, setProgramStatus() {},
+  };
+  const tui = new TuiAltScreen(terminal);
+  t.after(() => tui.stop());
+  const transcript = new Text(Array.from({ length: 80 }, (_, i) => `TRANSCRIPT-${i}`).join('\n'), 0, 0);
+  const screen = historyComponent({ target: { name: 'Helper', sessionId: 's1', file }, snapshot, rows: () => rows, done() {}, repaint: force => tui.requestRender(force) });
+  tui.addChild(transcript);
+  tui.addChild(screen);
+  tui.start();
+  tui.renderNow();
+  const initialTop = tui.viewportTop;
+  assert.ok(initialTop > 0, 'the fullscreen transcript must actually be scrollable before verifying capture');
+
+  // Control: a non-capturing focused component lets TuiAltScreen intercept PageUp for the transcript.
+  tui.setFocus(transcript);
+  onInput!('\x1b[5~');
+  tui.renderNow();
+  assert.ok(tui.viewportTop < initialTop, 'control proves TuiAltScreen intercepts PageUp when capturesViewportInput is absent');
+  tui.scrollToBottom();
+  tui.renderNow();
+  const lockedTop = tui.viewportTop;
+
+  // Tree mode: capturesViewportInput delegates to TreeSelectorComponent and routes PageUp to the tree.
+  tui.setFocus(screen);
+  assert.equal(screen.capturesViewportInput, true);
+  assert.equal(screen.treeSelector().getTreeList().getSelectedNode()!.entry.id, 'n24');
+  onInput!('\x1b[5~');
+  tui.renderNow();
+  assert.equal(tui.viewportTop, lockedTop, 'fullscreen must not scroll the transcript while the history tree is focused');
+  const movedId = screen.treeSelector().getTreeList().getSelectedNode()!.entry.id;
+  assert.notEqual(movedId, 'n24', 'PageUp must move the native tree selection');
+
+  // Resize recreates the inner tree; the getter must follow the recreated tree instance.
+  const beforeResize = screen.treeSelector();
+  rows = 24;
+  tui.renderNow(true);
+  assert.notEqual(screen.treeSelector(), beforeResize, 'resize must recreate the inner TreeSelectorComponent');
+  const resizedTop = tui.viewportTop;
+  onInput!('\x1b[6~');
+  tui.renderNow();
+  assert.equal(tui.viewportTop, resizedTop);
+  assert.equal(screen.treeSelector().getTreeList().getSelectedNode()!.entry.id, 'n24', 'PageDown returns to the leaf after resize');
+
+  // Body mode keeps capturesViewportInput true even if the underlying tree reports false, and receives PageDown/PageUp/End.
+  Object.defineProperty(screen.treeSelector(), 'capturesViewportInput', { configurable: true, get: () => false });
+  assert.equal(screen.capturesViewportInput, false, 'tree mode must delegate to tree.capturesViewportInput');
+  onInput!('\r');
+  tui.renderNow();
+  assert.equal(screen.capturesViewportInput, true, 'body view must capture viewport scroll keys independently of the tree');
+  assert.match(frame(screen, 100), /BODY-LINE-00/);
+  assert.doesNotMatch(frame(screen, 100), /BODY-LAST/);
+  const bodyTop = tui.viewportTop;
+  onInput!('\x1b[6~');
+  tui.renderNow();
+  assert.equal(tui.viewportTop, bodyTop, 'PageDown in body view must not scroll the host transcript');
+  assert.doesNotMatch(frame(screen, 100), /BODY-LINE-00/, 'PageDown through TuiAltScreen must scroll the history body forward');
+  onInput!('\x1b[5~');
+  tui.renderNow();
+  assert.equal(tui.viewportTop, bodyTop, 'PageUp in body view must not scroll the host transcript');
+  assert.match(frame(screen, 100), /BODY-LINE-00/, 'PageUp through TuiAltScreen must scroll the history body back to the top');
+  onInput!('\x1b[F');
+  tui.renderNow();
+  assert.equal(tui.viewportTop, bodyTop, 'End in body view must not scroll the host transcript');
+  assert.match(frame(screen, 100), /BODY-LAST/, 'End through TuiAltScreen must scroll the history body to its tail');
+  onInput!('\x1b[H');
+  tui.renderNow();
+  assert.equal(tui.viewportTop, bodyTop, 'Home in body view must not scroll the host transcript');
+  assert.match(frame(screen, 100), /BODY-LINE-00/, 'Home through TuiAltScreen must scroll the history body back to the start');
+  onInput!('\x1b');
+  tui.renderNow();
+  assert.equal(screen.capturesViewportInput, false, 'Esc back to the tree restores delegation to the underlying tree');
 });

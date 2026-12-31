@@ -35,7 +35,7 @@ Enable Todos, Plan, Agents, Goal, Retry and Team independently or in combination
 
 ### Compatibility & Requirements
 
-- **Pi**: `1.3.0` or newer (Pi 1.0–1.2 are outside verified compatibility).
+- **Pi**: `1.3.0` or newer (verified through Pi `1.10.0`; Pi 1.0–1.2 are outside verified compatibility).
 - **Node.js**: `>= 22.19.0` (required by package engines; subagents require a Node-based Pi host).
 - **Terminal Font**: A [Nerd Font](https://www.nerdfonts.com/) is recommended for tab and status icons.
 - **Localization**: Supports English and Simplified Chinese interfaces (`auto`, `en`, `zh-CN`).

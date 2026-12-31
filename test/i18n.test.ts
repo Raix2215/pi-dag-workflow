@@ -36,7 +36,7 @@ test("applyTodo speaks English while user-authored subjects stay untouched", { t
     [{ action: 'create', subject: ' ' }, /subject/],
     [{ action: 'update', id: 99, status: 'completed' }, /Task #99 not found/],
     [{ action: 'update', id: 1 }, /at least one changed field/],
-    [{ action: 'bogus' }, /action: must be equal to one of the allowed values/],
+    [{ action: 'bogus' }, /action: (?:expected one of \[|must be equal to one of the allowed values)/],
   ] as const) {
     const rejected = await call(params);
     assert.equal(rejected.isError, true); assert.match(rejected.text, pattern);
@@ -57,7 +57,7 @@ test("applyTodo dependency and Plan rejections are localized without translating
   const deleted = await call({ action: 'delete', id: 1 });
   assert.equal(deleted.isError, true); assert.match(deleted.text, /depends on deleted #1/);
   const invalid = await call({ action: 'create', subject: 'X', blockedBy: [0] });
-  assert.equal(invalid.isError, true); assert.match(invalid.text, /blockedBy\.0: must be >= 1/);
+  assert.equal(invalid.isError, true); assert.match(invalid.text, /blockedBy\.0: (?:expected|must be) >= 1/);
   await client.prompt('/plan start');
   const plan = await call({ action: 'update', id: 1, status: 'in_progress' });
   assert.equal(plan.isError, true); assert.match(plan.text, /Plan only allows organizing Todos, not starting or completing them/);
@@ -79,8 +79,8 @@ test("applyGoal speaks English, keeps Chinese titles/descriptions and applies th
   assert.equal(state!.goals[0]!.description, '完整描述不要翻译');
   for (const [params, pattern] of [
     [{ action: 'create', title: '' }, /title must be non-empty text/],
-    [{ action: 'create', title: 'X', maxTurns: 201 }, /maxTurns: must be <= 200/],
-    [{ action: 'bogus' }, /action: must be equal to one of the allowed values/],
+    [{ action: 'create', title: 'X', maxTurns: 201 }, /maxTurns: (?:expected|must be) <= 200/],
+    [{ action: 'bogus' }, /action: (?:expected one of \[|must be equal to one of the allowed values)/],
   ] as const) {
     const rejected = await call(params);
     assert.equal(rejected.isError, true); assert.match(rejected.text, pattern);

@@ -14,7 +14,7 @@ export function historyComponent(options: {
   target: HistoryTarget; rows: number | (() => number); snapshot: HistorySnapshot;
   done: () => void; repaint?: (force?: boolean) => void; copy?: (text: string | undefined) => void;
   theme?: Pick<Theme, 'fg'>; msg?: Translator;
-}): Component & { focused: boolean; treeSelector(): TreeSelectorComponent; handleInput(data: string): void; render(width: number): string[] } {
+}): Component & { focused: boolean; readonly capturesViewportInput: boolean; treeSelector(): TreeSelectorComponent; handleInput(data: string): void; render(width: number): readonly string[] } {
   const rows = () => typeof options.rows === 'function' ? options.rows() : options.rows;
   const snapshot = options.snapshot, msg = options.msg ?? chinese, border = new DynamicBorder();
   // Match the native tree's compact viewport, leaving room for the same screen identity and a return cue.
@@ -36,6 +36,7 @@ export function historyComponent(options: {
   return {
     treeSelector: () => tree,
     get focused() { return tree.focused; }, set focused(value: boolean) { tree.focused = value; },
+    get capturesViewportInput() { return body !== undefined || tree.capturesViewportInput; },
     invalidate() { tree.invalidate(); body?.invalidate(); },
     handleInput(data: string) {
       if (!body || !scroll) {

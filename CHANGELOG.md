@@ -2,6 +2,17 @@
 
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.7.6] - 2026-12-31
+
+### Fixed
+
+- Keep Page Up and Page Down focused on the Team history tree in Pi's fullscreen interface, including after a terminal resize. When reading a message, Page Up, Page Down, Home, and End now scroll the message without moving the conversation behind it.
+
+### Compatibility
+
+- Update the development dependencies to Pi 1.10.0 and support its read-only rendering API.
+- Check validation errors from both Pi's newer schema validator and earlier versions in the regression suite.
+
 ## [0.7.5] - 2026-10-26
 
 ### Fixed
